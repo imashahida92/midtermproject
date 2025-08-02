@@ -185,6 +185,14 @@ if not df.empty:
     plt.tight_layout()
     st.pyplot(fig)
 
+    # ----------------- Summary Statistics -------------------
+    st.markdown("### 📊 Historical Summary Statistics")
+    summary_df = df[["Current (mA)", "Voltage (V)", "Power (W)", "Energy (kWh)", "Cost (BDT)"]].describe().T
+    summary_df["median"] = df[["Current (mA)", "Voltage (V)", "Power (W)", "Energy (kWh)", "Cost (BDT)"]].median()
+    summary_df = summary_df[["count", "mean", "median", "std", "min", "25%", "50%", "75%", "max"]]
+    summary_df.index.name = "Parameter"
+    st.dataframe(summary_df.style.format("{:.4f}"))
+
 # ----------------- CSV Export -------------------
 with open(csv_path, "rb") as f:
     st.download_button(label="📥 Download CSV Report", data=f, file_name="shahida_energy_history.csv", mime="text/csv")
@@ -207,15 +215,12 @@ if st.button("📈 Show Historical Graphs"):
 if st.button("📊 Show Parameter Visualizations"):
     st.markdown("### 📌 Distinct Visualizations for Each Parameter")
 
-    # Current (mA) → Line Chart (Streamlit Native)
     st.markdown("#### 📈 Current (mA) Over Time")
     st.line_chart(df.set_index('Time')["Current (mA)"])
 
-    # Voltage (V) → Area Chart (Streamlit Native)
     st.markdown("#### 🟩 Voltage (V) Area Visualization")
     st.area_chart(df.set_index('Time')["Voltage (V)"])
 
-    # Power (W) → Horizontal Bar Chart (Matplotlib)
     st.markdown("#### 📊 Power (W) Last 10 Readings (Horizontal Bar)")
     fig_power, ax_power = plt.subplots()
     last10 = df.tail(10)
@@ -223,7 +228,6 @@ if st.button("📊 Show Parameter Visualizations"):
     ax_power.set_xlabel("Power (W)")
     st.pyplot(fig_power)
 
-    # Energy (kWh) → Histogram (Distribution)
     st.markdown("#### 🏷️ Energy (kWh) Distribution Histogram")
     fig_energy, ax_energy = plt.subplots()
     ax_energy.hist(df["Energy (kWh)"], bins=10, color="#27AE60", edgecolor='black')
@@ -231,7 +235,6 @@ if st.button("📊 Show Parameter Visualizations"):
     ax_energy.set_ylabel("Frequency")
     st.pyplot(fig_energy)
 
-    # Cost (BDT) → Scatter Plot
     st.markdown("#### 💰 Cost (BDT) Scatter Plot Over Time")
     fig_cost, ax_cost = plt.subplots()
     ax_cost.scatter(df['Time'], df['Cost (BDT)'], color="#C0392B")
