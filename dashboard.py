@@ -5,6 +5,7 @@ import tinytuya
 from datetime import datetime
 from streamlit_autorefresh import st_autorefresh
 import os
+import threading  # ✅ Added for safe timeout
 
 # ----------------- Config & Device Setup ------------------
 st.set_page_config(page_title="Energy Dashboard | Shahida", layout="wide")
@@ -17,8 +18,13 @@ VERSION = 3.5
 unit_cost_bdt = 6
 csv_path = "energy_history.csv"
 
-device = tinytuya.OutletDevice(DEVICE_ID, LOCAL_IP, LOCAL_KEY)
-device.set_version(VERSION)
+# Safe device setup
+try:
+    device = tinytuya.OutletDevice(DEVICE_ID, LOCAL_IP, LOCAL_KEY)
+    device.set_version(VERSION)
+except Exception as e:
+    st.warning(f"⚠️ Device not reachable: {e}")
+    device = None
 
 # ----------------- Session State Init -------------------
 if 'history' not in st.session_state:
@@ -39,10 +45,38 @@ if 'last_update_time' not in st.session_state:
 if 'accumulated_kwh' not in st.session_state:
     st.session_state.accumulated_kwh = 0.0
 
+# ----------------- Fetch Device Status with Timeout -------------------
+def fetch_device_status_with_timeout(timeout=2.0):
+    result = {}
+
+    def target():
+        try:
+            result['status'] = device.status()
+        except Exception as e:
+            result['error'] = str(e)
+
+    thread = threading.Thread(target=target)
+    thread.start()
+    thread.join(timeout)
+
+    if thread.is_alive():
+        return None, "Timeout: device not responding"
+    if 'error' in result:
+        return None, result['error']
+    return result['status'], None
+
 # ----------------- Helper Functions -------------------
 def get_device_status():
     try:
-        status = device.status()
+        if device is None:
+            raise ConnectionError("Device is not available.")
+
+        # ✅ Use safe fetch
+        status, error = fetch_device_status_with_timeout()
+        if error:
+            st.warning(f"Device error: {error}")
+            return False, 0, 0, 0, 0, 0, 0
+
         dps = status.get('dps', {})
 
         power_on = dps.get('1', False)
@@ -92,10 +126,15 @@ def update_history_row():
         df.to_csv(csv_path, index=False)
     else:
         df = pd.DataFrame(st.session_state.history)
+
+    df = df.dropna(subset=["Current (mA)", "Voltage (V)", "Power (W)", "Energy (kWh)", "Cost (BDT)"])
+    df = df[~((df["Power (W)"] == 0) & (df["Current (mA)"] == 0) & (df["Voltage (V)"] == 0))]
     return df, status
 
 def toggle_device(state: bool):
     try:
+        if device is None:
+            raise ConnectionError("Device is not available.")
         device.turn_on() if state else device.turn_off()
         st.success(f"Device turned {'ON' if state else 'OFF'}")
     except Exception as e:
@@ -244,3 +283,4 @@ if st.button("📊 Show Parameter Visualizations"):
     st.pyplot(fig_cost)
 
 st.caption("👩‍💻 Dashboard by Shahida | Powered by Streamlit + Tuya")
+
